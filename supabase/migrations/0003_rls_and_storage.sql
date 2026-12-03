@@ -1,4 +1,4 @@
--- 0003_rls_and_storage.sql : RLS on every table + storage bucket
+-- 0003_rls_and_storage.sql : RLS on every table + API grants + storage bucket
 
 alter table public.admins enable row level security;
 alter table public.categories enable row level security;
@@ -6,6 +6,21 @@ alter table public.category_features enable row level security;
 alter table public.items enable row level security;
 alter table public.item_images enable row level security;
 alter table public.store_settings enable row level security;
+
+-- API grants ---------------------------------------------------------
+-- New Supabase projects no longer expose public tables to the Data API automatically,
+-- so the roles need explicit privileges. RLS (below) still decides which rows are visible/writable.
+grant usage on schema public to anon, authenticated;
+
+-- Public visitors (anon): read-only
+grant select on public.categories, public.category_features,
+                public.items, public.item_images, public.store_settings to anon;
+
+-- Signed-in users: full table access, but every write is restricted to admins by RLS
+grant select, insert, update, delete on public.categories, public.category_features,
+                public.items, public.item_images to authenticated;
+grant select, update on public.store_settings to authenticated;
+grant select on public.admins to authenticated;
 
 -- admins: a user can read only their own row; no writes via API
 create policy admins_self_read on public.admins for select to authenticated

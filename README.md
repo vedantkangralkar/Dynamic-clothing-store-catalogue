@@ -7,7 +7,10 @@ React 18 + Vite + TypeScript + Tailwind, with Supabase (Postgres, Auth, Storage,
 
 ## 1. Set up Supabase
 
-1. Create a project at <https://supabase.com> (free tier is fine).
+1. Create a project at <https://supabase.com> (free tier is fine). In the project's **Data API** settings use:
+   - Enable Data API: **on**
+   - Grant API access to new tables automatically: **off** (the migrations grant exactly what is needed)
+   - Enable RLS on new tables automatically: **on**
 2. Open **SQL Editor** and run these files **in order**, each as a new query:
    1. `supabase/migrations/0001_schema.sql`
    2. `supabase/migrations/0002_rules_and_functions.sql`
@@ -42,6 +45,11 @@ npm run dev        # http://localhost:5173
 Admin sign-in is at `/admin/login`.
 
 Other scripts: `npm run build` (type-check + production build), `npm run lint`, `npm run preview`.
+
+## Troubleshooting
+
+- **`permission denied for table …` (code 42501):** the database roles are missing grants. Make sure the full `0003_rls_and_storage.sql` was run (it contains the `grant` statements). RLS problems look different (empty results, or "violates row-level security policy").
+- **Logged in but kicked out with "Access denied":** the user is not in the `admins` table (step 5 above).
 
 ## 4. Security notes
 

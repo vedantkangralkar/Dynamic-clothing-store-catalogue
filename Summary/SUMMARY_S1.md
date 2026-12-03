@@ -6,7 +6,7 @@
 |---|---|---|
 | S1-01 | ✅ Done | Vite + React 18 + TS, Tailwind 3.4, Inter, ESLint, `@/` alias, design tokens in `src/index.css` |
 | S1-02 | ✅ Done | Button, Input/Textarea/Field, Select, Dialog, Drawer, Badge, Skeleton, EmptyState, ConfirmDialog, Toaster |
-| S1-03 | ✅ Done | Three migrations cover the whole model (incl. items, item_images, store_settings). **SQL not executed** (no Postgres here) |
+| S1-03 | ✅ Done | Three migrations cover the whole model (incl. items, item_images, store_settings). Revised after live testing: `0003` now also contains the API grants (see Fix log). Not yet confirmed: the user has not reported the result of running the updated migrations on a fresh project |
 | S1-04 | ✅ Done | env validation, Supabase client, hand-written DB types, query client |
 | S1-05 | ✅ Done | Login, `useAuth`, admin check, guard, logout, idle timeout, login cooldown |
 | S1-06 | ✅ Done | Responsive admin shell; overview with real counts and recent items |
@@ -28,6 +28,13 @@ All files are new (fresh project). Grouped:
 - **Public:** components/public/PublicLayout; pages/public/Stubs.tsx
 - **Other:** README.md, public/robots.txt, favicon.svg, PROJECT_PLAN.md (copied unchanged)
 
+## 2b. Fix log (after first live run)
+- **Bug:** the Overview and Categories pages showed `permission denied for table categories` (42501). Cause: Supabase projects created after May 2026 do not auto-grant `public` tables to `anon`/`authenticated`, and my migrations had no `GRANT`s. Not an RLS problem.
+- **Fix:** grants added to `supabase/migrations/0003_rls_and_storage.sql` (anon = read-only, authenticated = CRUD limited to admins by RLS). The user is recreating the database from the updated `supabase/` folder (delivered as `supabase.zip`, committed with `fix(db): grant Data API privileges to anon and authenticated roles`).
+- **Project settings chosen:** Data API on; auto-grant to new tables **off**; auto-RLS on new tables **on**.
+- **Plan updated (revision 2):** new "API grants" section, Supabase project settings, rules 10 and 11, extra QA items.
+- **Noted, not yet acted on:** Supabase will retire legacy `anon`/`service_role` keys in early 2027. The app only uses the public key, so migrating means pasting the new publishable key into `VITE_SUPABASE_ANON_KEY` (variable could be renamed later). Check login still works after the swap. Plan to do it after Session 2.
+
 ## 3. Decisions made
 - Accent colour is deep teal (`15 118 110`), neutrals are Tailwind stone. Change it in `src/index.css`.
 - Dialog and Drawer use the native `<dialog>` element (focus trap and Esc for free).
@@ -39,12 +46,13 @@ All files are new (fresh project). Grouped:
 - Sort order for categories uses a global counter on create and swap-on-move among siblings.
 - `login-lock` cooldown is kept in sessionStorage (resets when the tab closes; Supabase rate-limits server-side too).
 - Dependencies postcss, vite, react-router-dom and supabase-js were bumped to the latest in-range versions after `npm audit`.
+- Grants are explicit per table (least privilege) rather than relying on Supabase default privileges; new tables in later sessions must follow the same pattern.
 - No `vercel.json` / `netlify.toml` yet (scheduled S3-03).
 
 ## 4. Schema notes (supabase/migrations)
 - **0001_schema.sql:** admins, categories, category_features, items, item_images, store_settings (single row, pre-inserted); `is_admin()`; indexes; one-primary-image partial unique index; `updated_at` triggers.
 - **0002_rules_and_functions.sql:** depth ≤ 3 + cycle + no-child-on-category-with-items trigger; leaf-only items trigger; max 8 images trigger; `get_effective_features(category_id)`.
-- **0003_rls_and_storage.sql:** RLS enabled on all six tables; policies as per plan section 3; `catalog-images` bucket (public read, admin write/update/delete, 5 MB, jpeg/png/webp).
+- **0003_rls_and_storage.sql:** RLS enabled on all six tables; explicit `GRANT`s for `anon` (select only) and `authenticated` (CRUD, admin-gated by RLS); policies as per plan section 3; `catalog-images` bucket (public read, admin write/update/delete, 5 MB, jpeg/png/webp).
 - Delete policy: `ON DELETE RESTRICT` for child categories and items; features `CASCADE`.
 
 ## 5. Security checklist (section 4)
@@ -82,7 +90,7 @@ All files are new (fresh project). Grouped:
 All of **Session 2** (S2-01 … S2-10) and **Session 3** (S3-01 … S3-08). Extra carry-overs: React Router 7 / Zod 4 upgrade decision, one-transaction category save via an RPC (optional).
 
 ## 9. Manual steps for you
-1. Create the Supabase project, run the three migrations in order (README §1).
+1. Create the Supabase project with the Data API settings from README §1 (auto-grant off, auto-RLS on), then run the three migrations in order. Use the **updated** `supabase/` folder (grants included in `0003`).
 2. Turn off public sign-ups; create the admin user; insert it into `admins`.
 3. Copy `.env.example` → `.env` and fill in URL + anon key.
 4. `npm install && npm run dev`; sign in at `/admin/login`; create a category and try the features builder.
@@ -152,4 +160,4 @@ vite.config.ts
 ```
 
 ## 11. Next session
-Upload: `PROJECT_PLAN.md`, `clothing-catalog-S1.zip`, `SUMMARY_S1.md`.
+Upload (use the updated project: replace its `supabase/` folder and README with the latest ones first): `PROJECT_PLAN.md`, `clothing-catalog-S1.zip`, `SUMMARY_S1.md`.
