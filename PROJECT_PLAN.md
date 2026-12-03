@@ -88,6 +88,13 @@ Helper: `public.is_admin()` — `SECURITY DEFINER`, `STABLE`, returns `exists(se
 ### Storage
 Bucket `catalog-images`: **public read**, **write/delete only if `is_admin()`**. Bucket-level limits: 5 MB per file, MIME allowlist `image/jpeg, image/png, image/webp`. Path format: `items/{item_id}/{uuid}.webp`.
 
+### API grants (required)
+Supabase projects created after May 2026 no longer expose `public` tables to the Data API automatically. Without explicit `GRANT`s, every request fails with `permission denied for table …` (Postgres code 42501), **before** RLS is even checked. So the migrations must contain explicit grants:
+- `anon`: `SELECT` only, on `categories`, `category_features`, `items`, `item_images`, `store_settings`.
+- `authenticated`: `SELECT/INSERT/UPDATE/DELETE` on `categories`, `category_features`, `items`, `item_images`; `SELECT, UPDATE` on `store_settings`; `SELECT` on `admins`. Writes are still limited to admins by RLS.
+- `GRANT USAGE ON SCHEMA public TO anon, authenticated`.
+- **Any new table or view added in a later session must get its own grants and RLS policies in a new numbered migration.** Grants live in `supabase/migrations/0003_rls_and_storage.sql` for the base model.
+
 ### RLS policies
 - `categories`, `category_features`: `SELECT` for everyone (anon) ; `INSERT/UPDATE/DELETE` only `is_admin()`.
 - `items`, `item_images`: public `SELECT` only where `status = 'published'` (for images, via the parent item); admins can see and write everything.
@@ -106,6 +113,12 @@ Implement all of these; list each as done/not done in the summary.
 - Check `is_admin()` after login; if the user is authenticated but not an admin, sign out and show a generic "Access denied".
 - Generic login error message (no "email not found" vs "wrong password" distinction). Client-side login attempt cooldown after 5 failures (Supabase also rate-limits).
 - Session idle timeout (e.g. 30 min inactivity → sign out). Logout button always visible.
+
+**Supabase project settings (set when creating the project)**
+- Data API: **enabled**.
+- "Grant API access to new tables automatically": **off** (grants are explicit in migrations, least privilege).
+- "Enable RLS on new tables automatically": **on** (safety net).
+- Public sign-ups: **off**. Optional: MFA on the admin account.
 
 **Data & input**
 - Only the Supabase **anon key** is ever in the frontend. **Never** ship the service-role key. `.env` is git-ignored; ship `.env.example` only.
@@ -198,8 +211,10 @@ All Supabase calls go through `src/services/*` — never directly inside compone
 5. **Do not leave placeholders** like `// TODO implement` in delivered code unless listed in "Known gaps" in the summary.
 6. **Never** include real secrets. Use `.env.example`.
 7. **Context budgeting:** if the session is running long, finish the current task cleanly, skip to the end-of-session deliverables, and move unfinished tasks into "Remaining" in the summary. A clean handoff is better than a broken last file.
-8. Keep this `PROJECT_PLAN.md` unchanged. Progress is tracked in the summary files, referencing task IDs below.
+8. Keep this `PROJECT_PLAN.md` unchanged unless the user asks for a change. Progress is tracked in the summary files, referencing task IDs below. (Revision 2: added the "API grants" section, Supabase project settings and rules 10–11 after a real `permission denied` failure in Session 1.)
 9. Keep chat replies short while working; the detailed record belongs in the summary file.
+10. **Every new table, view or function needs explicit grants and RLS policies** in a numbered migration (see "API grants"). Never rely on Supabase default privileges. Prefer `GRANT` to the minimum roles needed.
+11. If the user pastes an error or screenshot, diagnose from the exact message first. Search the web for current Supabase behaviour (defaults, key names, settings) rather than assuming, because the platform changes often.
 
 ---
 
@@ -248,6 +263,8 @@ All Supabase calls go through `src/services/*` — never directly inside compone
 | S3-08 | Final handoff: `SUMMARY_S3.md` + commit file |
 
 ### Final QA checklist (Session 3)
+- [ ] Migrations run cleanly in order on a brand-new project with the Supabase settings above (no `permission denied` errors)
+- [ ] Anonymous API read of `items` returns published rows only; anonymous insert fails
 - [ ] Cannot create an item without a category; empty-state "Create category" works
 - [ ] Cannot assign item to a non-leaf category
 - [ ] Cannot delete a category with items/children (clear message)
@@ -313,7 +330,7 @@ The `COMMIT_S{n}.txt` file is for the user's terminal only and is not uploaded.
 
 1. Read this plan, then the latest `SUMMARY_S{n}.md` fully.
 2. Unzip to `/home/claude/clothing-catalog`; run `npm install` and `npm run build`; fix breakage first.
-3. Confirm manual steps from the summary (migrations/admin user) are assumed done unless the user reports otherwise.
+3. Confirm manual steps from the summary (migrations/admin user/Supabase project settings) are assumed done unless the user reports otherwise. The user may have created a fresh database from the migrations in `supabase/`, so they must stay runnable in order on an empty project.
 4. Continue with the next session's task table, honouring "Remaining" items from the summary first.
 5. Do not refactor stable code without a reason logged in the summary.
 
