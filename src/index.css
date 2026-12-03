@@ -1,0 +1,19 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Design tokens: re-theme the whole app from here */
+:root {
+  --accent: 15 118 110;
+  --accent-fg: 255 255 255;
+  --accent-soft: 204 251 241;
+}
+
+@layer base {
+  html { font-family: 'Inter Variable', ui-sans-serif, system-ui, sans-serif; }
+  body { @apply bg-stone-50 text-stone-900 antialiased; }
+  :focus-visible { @apply outline-none ring-2 ring-accent ring-offset-2 ring-offset-stone-50; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  }
+}
